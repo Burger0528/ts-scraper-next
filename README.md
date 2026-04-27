@@ -1,105 +1,127 @@
-# Arrendamientos CO — Módulo de Scraping
+# Arrendamientos CO
 
-Módulo de scraping de arrendamientos de casas integrado al proyecto de autenticación existente (Next.js + Prisma + JWT).
+Aplicacion en Next.js con autenticacion por JWT, panel por roles (`ADMIN` y `USER`) y modulo de scraping para guardar arrendamientos en PostgreSQL usando Prisma.
 
-## Qué se agregó (sin tocar tu auth)
+## Stack
 
-- **Prisma**: 2 modelos nuevos → `ScrapingFuente` y `Arrendamiento`.
-- **Middleware**: protección de `/api/scraping/*` con la misma lógica que ya tenías.
-- **API**: CRUD de fuentes, ejecutar scraping manual, listar arrendamientos.
-- **Servicio** `src/services/scraping.ts`: lógica de scraping comentada paso a paso.
-- **Cron** `src/lib/cron.ts`: ejecución automática cada 6 horas con `node-cron`.
-- **UI**:
-  - `/arrendamientos` — visible para `USER` y `ADMIN`
-  - `/admin` — solo `ADMIN`, con CRUD + botón de ejecutar
-  - Navbar adaptativo según rol
-  - Paleta esmeralda/teal con look iOS (rounded-2xl/3xl, glassmorphism, sin emojis)
+- `Next.js 16`
+- `React 19`
+- `Prisma`
+- `PostgreSQL`
+- `JWT`
+- `node-cron`
+- `Axios`
 
-## Instalación
+## Que hace el proyecto
+
+- Registro e inicio de sesion.
+- Roles `ADMIN` y `USER`.
+- Panel de administracion para crear, editar y eliminar fuentes de scraping.
+- Ejecucion manual del scraping desde API.
+- Ejecucion automatica cada 6 horas con `node-cron`.
+- Listado de arrendamientos guardados en base de datos.
+
+
+1. `Facebook Marketplace`
+   Usa Apify porque Facebook bloquea scraping directo y requiere navegador real.
+
+## Requisitos
+
+- `Node.js 20+`
+- `PostgreSQL`
+- `npm`
+- Token de Apify si vas a usar Facebook Marketplace
+
+## Instalacion
 
 ```bash
 npm install
 npx prisma generate
-npx prisma migrate dev --name add_scraping
+npx prisma migrate dev
 npm run dev
 ```
 
-## Variables de entorno (`.env`)
+La aplicacion quedara disponible en `http://localhost:3000`.
+
+## Variables de entorno
+
+Archivo `.env` minimo:
 
 ```env
-DATABASE_URL="postgresql://usuario:pass@localhost:5432/midb"
-ACCESS_SECRET="cambia_esto"
-REFRESH_SECRET="cambia_esto_tambien"
+DATABASE_URL="postgresql://usuario:password@localhost:5432/arrendamientos"
+ACCESS_SECRET="tu_access_secret"
+REFRESH_SECRET="tu_refresh_secret"
+APIFY_TOKEN="apify_api_token_opcional_si_usas_facebook"
 ```
 
-## Crear los 2 roles para probar
+## Seed inicial
 
-Después de registrar 2 usuarios, en `psql` o en Prisma Studio (`npx prisma studio`) cambia el rol de uno a `ADMIN`:
+El proyecto trae un seed para crear dos usuarios de prueba:
 
-```sql
-UPDATE "User" SET role = 'ADMIN' WHERE email = 'admin@test.com';
+```bash
+npm run seed
 ```
 
-- **USER** → solo ve `/arrendamientos`. Si intenta entrar a `/admin` lo redirige.
-- **ADMIN** → ve `/arrendamientos` y `/admin`, puede crear/editar/borrar fuentes y ejecutar scraping.
+Usuarios creados:
 
-## Endpoints
+- `andres@admin.com` / `admin123`
+- `andres@user.com` / `user123`
 
-Todos requieren `Authorization: Bearer <accessToken>`.
 
-| Método | Ruta | Roles |
-|--------|------|-------|
-| GET | `/api/scraping/fuentes` | USER + ADMIN |
-| POST | `/api/scraping/fuentes` | ADMIN |
-| PUT | `/api/scraping/fuentes/:id` | ADMIN |
-| DELETE | `/api/scraping/fuentes/:id` | ADMIN |
-| GET | `/api/scraping/arrendamientos` | USER + ADMIN |
-| POST | `/api/scraping/ejecutar` | ADMIN |
+## Roles
 
-## Fuentes JSON públicas para probar
+- `ADMIN`: puede administrar fuentes y ejecutar scraping.
+- `USER`: puede consultar arrendamientos guardados.
 
-Como las páginas grandes (Inmuebles24, Finca Raíz) bloquean el scraping y requieren parsear HTML, para empezar usá una de estas que devuelven JSON puro:
 
-### Opción 1 — JSONPlaceholder (mock genérico, siempre funciona)
 
+
+## Ejemplos de fuentes
+https://web.facebook.com/marketplace/medellin/search/?query=arriendo%20casa%20medellin
+
+http://localhost:3000/api/arriendos
+
+### Facebook Marketplace
+
+
+Notas:
+
+- Esta fuente usa Apify.
+- El servicio limita la recoleccion con `maxItems: 10`.
+- Si Facebook carga demasiado lento, no se resuelve cambiando solo la URL. El control real hoy esta en la configuracion enviada al actor de Apify dentro de [src/services/scraping.ts](/home/cohorte6/Escritorio/next-auth-repo-scraping/proyecto/src/services/scraping.ts:197).
+
+
+
+
+## Estructura util del proyecto
+
+```text
+prisma/schema.prisma
+prisma/seed.ts
+src/app/api/scraping/ejecutar/route.ts
+src/app/api/scraping/fuentes/route.ts
+src/app/api/scraping/fuentes/[id]/route.ts
+src/app/api/scraping/arrendamientos/route.ts
+src/services/scraping.ts
+src/lib/cron.ts
 ```
-https://jsonplaceholder.typicode.com/posts
+
+## Modelos de base de datos
+
+Modelos relevantes en [prisma/schema.prisma](/home/cohorte6/Escritorio/next-auth-repo-scraping/proyecto/prisma/schema.prisma:1):
+
+- `User`
+- `Agent`
+- `ScrapingFuente`
+- `Arrendamiento`
+
+## Scripts disponibles
+
+```bash
+npm run dev
+npm run build
+npm run start
+npm run lint
+npm run seed
 ```
 
-El servicio ya está preparado para mapear `title` y le inventa un precio si la fuente no lo trae. Útil solo para verificar que el flujo funciona.
-
-### Opción 2 — Mockaroo / mock.estate (datos realistas)
-
-Podés generar tu propio JSON en https://mockaroo.com con campos `titulo`, `precio`, `ubicacion`, `descripcion`, `url` y exponerlo como API.
-
-### Opción 3 — Crear tu propio endpoint mock dentro del mismo proyecto
-
-Ya en producción, podés apuntar el scraping a un endpoint propio o a Inmuebles24 con una librería de parsing HTML. Por ahora, JSON keep it simple.
-
-## Flujo de prueba sugerido
-
-1. Login con un usuario `ADMIN`.
-2. Ir a `/admin`.
-3. Crear una fuente, ej:
-   - Nombre: `Mock JSON Test`
-   - URL: `https://jsonplaceholder.typicode.com/posts`
-4. Click en "Ejecutar scraping ahora".
-5. Ir a `/arrendamientos` y ver los resultados.
-6. Hacer logout, login con un `USER`, intentar abrir `/admin` → te redirige.
-
-## Dónde está cada cosa
-
-```
-prisma/schema.prisma                          ← modelos nuevos
-src/middleware.ts                             ← protección rutas /api/scraping
-src/services/scraping.ts                      ← lógica del scraping (comentada)
-src/lib/cron.ts                               ← cron job cada 6h
-src/hooks/useAuth.ts                          ← sesión + fetchAuth con refresh
-src/app/api/scraping/fuentes/route.ts         ← GET, POST
-src/app/api/scraping/fuentes/[id]/route.ts    ← PUT, DELETE
-src/app/api/scraping/ejecutar/route.ts        ← POST manual
-src/app/api/scraping/arrendamientos/route.ts  ← GET listado
-src/app/(dashboard)/arrendamientos/page.tsx   ← vista USER + ADMIN
-src/app/(dashboard)/admin/page.tsx            ← panel ADMIN
-src/components/ui/Navbar.tsx                  ← nav adaptativo
-```
